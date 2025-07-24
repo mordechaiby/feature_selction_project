@@ -1,0 +1,271 @@
+# SCANB Dataset - Method Combination Testing Configuration
+# This configuration defines 15-20 "best" method combinations to test
+
+# Dataset settings
+dataset:
+  categorical:
+    path: "data/prepared_data/scanb_categorical.csv"
+    target_column: "PAM50"
+    task_type: "classification"
+  continuous:
+    path: "data/prepared_data/scanb_continuous.csv"
+    target_column: "Lympho"
+    task_type: "regression"
+
+# Experiment settings
+experiment:
+  timeout_per_combination: 900  # 15 minutes per combination (for full dataset)
+  cv_folds: 5
+  random_state: 42
+  prefilter_features: null  # NO PREFILTERING - use full 30,865 features
+  use_dask: true  # Use Dask for parallel execution
+  n_workers: 6  # Number of parallel workers (10 cores available, using 6)
+
+# Predefined "best" method combinations
+# Based on literature review and pilot testing
+combinations:
+  # ===== PREPROCESSING-FOCUSED =====
+  - name: "Preprocessing Only"
+    description: "All preprocessing methods combined"
+    preprocessing:
+      enabled: true
+      methods: [variance_threshold, drop_missing, drop_correlation]
+    statistical:
+      enabled: false
+    model_based:
+      enabled: false
+    
+  # ===== STATISTICAL-FOCUSED =====
+  - name: "Statistical Only - ANOVA"
+    description: "Preprocessing + ANOVA medium"
+    preprocessing:
+      enabled: true
+      methods: [variance_threshold]
+    statistical:
+      enabled: true
+      methods: [anova_medium]
+    model_based:
+      enabled: false
+  
+  - name: "Statistical Only - Mutual Info"
+    description: "Preprocessing + Mutual Information"
+    preprocessing:
+      enabled: true
+      methods: [variance_threshold]
+    statistical:
+      enabled: true
+      methods: [mutual_info_medium]
+    model_based:
+      enabled: false
+  
+  - name: "Multi-Statistical"
+    description: "Multiple statistical methods"
+    preprocessing:
+      enabled: true
+      methods: [variance_threshold]
+    statistical:
+      enabled: true
+      methods: [anova_medium, mutual_info_medium]
+    model_based:
+      enabled: false
+  
+  - name: "New Statistical Methods"
+    description: "Test new Phase 1.2 statistical selectors"
+    preprocessing:
+      enabled: true
+      methods: [variance_threshold]
+    statistical:
+      enabled: true
+      methods: [chi_square_medium, information_gain_medium, relieff_medium]
+    model_based:
+      enabled: false
+  
+  # ===== MODEL-BASED FOCUSED =====
+  - name: "Model-Based Only - LASSO"
+    description: "Preprocessing + LASSO"
+    preprocessing:
+      enabled: true
+      methods: [variance_threshold]
+    statistical:
+      enabled: false
+    model_based:
+      enabled: true
+      methods: [lasso_moderate]
+  
+  - name: "Model-Based Only - RF"
+    description: "Preprocessing + Random Forest"
+    preprocessing:
+      enabled: true
+      methods: [variance_threshold]
+    statistical:
+      enabled: false
+    model_based:
+      enabled: true
+      methods: [random_forest_medium]
+  
+  - name: "Multi-Model-Based"
+    description: "Multiple model-based methods"
+    preprocessing:
+      enabled: true
+      methods: [variance_threshold]
+    statistical:
+      enabled: false
+    model_based:
+      enabled: true
+      methods: [lasso_moderate, random_forest_medium]
+  
+  # ===== HYBRID COMBINATIONS =====
+  - name: "Statistical + Model-Based"
+    description: "ANOVA followed by LASSO"
+    preprocessing:
+      enabled: true
+      methods: [variance_threshold]
+    statistical:
+      enabled: true
+      methods: [anova_medium]
+    model_based:
+      enabled: true
+      methods: [lasso_moderate]
+  
+  - name: "Full Preprocessing + Statistical"
+    description: "Complete preprocessing pipeline + statistical"
+    preprocessing:
+      enabled: true
+      methods: [variance_threshold, drop_missing, drop_correlation]
+    statistical:
+      enabled: true
+      methods: [anova_medium]
+    model_based:
+      enabled: false
+  
+  - name: "Comprehensive Pipeline"
+    description: "Full preprocessing + statistical + model-based"
+    preprocessing:
+      enabled: true
+      methods: [variance_threshold, drop_correlation]
+    statistical:
+      enabled: true
+      methods: [anova_medium]
+    model_based:
+      enabled: true
+      methods: [lasso_moderate]
+  
+  # ===== AGGRESSIVE REDUCTION =====
+  - name: "High Reduction"
+    description: "Aggressive feature reduction"
+    preprocessing:
+      enabled: true
+      methods: [variance_threshold]
+    statistical:
+      enabled: true
+      methods: [anova_small]
+    model_based:
+      enabled: true
+      methods: [lasso_strict]
+  
+  # ===== CONSERVATIVE SELECTION =====
+  - name: "Conservative"
+    description: "Keep more features"
+    preprocessing:
+      enabled: true
+      methods: [variance_threshold]
+    statistical:
+      enabled: true
+      methods: [anova_large]
+    model_based:
+      enabled: true
+      methods: [lasso_moderate]
+  
+  # ===== DIMENSIONALITY REDUCTION =====
+  - name: "PCA-Based"
+    description: "Dimensionality reduction approach"
+    preprocessing:
+      enabled: true
+      methods: [variance_threshold]
+    statistical:
+      enabled: false
+    model_based:
+      enabled: false
+    dimensionality:
+      enabled: true
+      methods: [pca_95_variance]
+  
+  # ===== CORRELATION-FOCUSED =====
+  - name: "Correlation + ANOVA"
+    description: "Correlation filtering + statistical"
+    preprocessing:
+      enabled: true
+      methods: [variance_threshold, drop_correlation]
+    statistical:
+      enabled: true
+      methods: [anova_large]
+    model_based:
+      enabled: false
+  
+  - name: "Correlation + RF"
+    description: "Correlation filtering + Random Forest"
+    preprocessing:
+      enabled: true
+      methods: [variance_threshold, drop_correlation]
+    statistical:
+      enabled: false
+    model_based:
+      enabled: true
+      methods: [random_forest_medium]
+  
+  # ===== MULTI-STAGE PIPELINES =====
+  - name: "Four-Stage Pipeline"
+    description: "Preprocessing + Statistical + Model + Dimensionality"
+    preprocessing:
+      enabled: true
+      methods: [variance_threshold]
+    statistical:
+      enabled: true
+      methods: [mutual_info_medium]
+    model_based:
+      enabled: true
+      methods: [random_forest_small]
+    dimensionality:
+      enabled: false
+  
+  - name: "Percentile + Model"
+    description: "Percentile selection + model refinement"
+    preprocessing:
+      enabled: true
+      methods: [variance_threshold]
+    statistical:
+      enabled: true
+      methods: [select_percentile_25]
+    model_based:
+      enabled: true
+      methods: [lasso_moderate]
+  
+  # ===== INFORMATION-BASED =====
+  - name: "Information Gain Pipeline"
+    description: "New information gain method"
+    preprocessing:
+      enabled: true
+      methods: [variance_threshold]
+    statistical:
+      enabled: true
+      methods: [information_gain_medium]
+    model_based:
+      enabled: true
+      methods: [lasso_moderate]
+  
+  - name: "ReliefF Pipeline"
+    description: "New ReliefF method"
+    preprocessing:
+      enabled: true
+      methods: [variance_threshold]
+    statistical:
+      enabled: true
+      methods: [relieff_medium]
+    model_based:
+      enabled: true
+      methods: [random_forest_small]
+
+# Total: 20 combinations
+# Estimated time: 20 combinations × 5 minutes = 100 minutes (~1.7 hours) per target
+# With parallel execution (4 workers): ~25-30 minutes per target
+

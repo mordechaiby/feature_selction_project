@@ -1,0 +1,62 @@
+# SCANB Categorical (PAM50) - Individual Method Testing Configuration
+# This configuration tests each feature selection method individually on PAM50 classification
+
+# Dataset information
+dataset:
+  name: "SCANB_PAM50_Classification"
+  description: "Breast cancer molecular subtype classification (5 classes)"
+  path: "data/prepared_data/scanb_categorical.csv"
+  target_column: "PAM50"
+  task_type: "classification"
+  
+# Experiment settings
+experiment:
+  timeout_per_method: 900  # 15 minutes per method (for full dataset)
+  cv_folds: 5
+  random_state: 42
+  prefilter_features: null  # NO PREFILTERING - use full 30,865 features
+  use_dask: true  # Use Dask for processing
+  n_workers: 6  # Number of Dask workers (10 cores available, using 6)
+  save_selected_features: true
+  save_detailed_reports: true
+
+# Individual methods to test
+# Each will be run separately to evaluate standalone performance
+
+preprocessing_methods:
+  - variance_threshold
+  - drop_missing
+  - drop_correlation
+
+statistical_methods:
+  - anova_small
+  - anova_medium
+  - anova_large
+  - mutual_info_small
+  - mutual_info_medium
+  - select_percentile_10
+  - select_percentile_25
+  - chi_square_small
+  - chi_square_medium
+  - information_gain_small
+  - information_gain_medium
+  - relieff_small
+  - relieff_medium
+
+model_based_methods:
+  - lasso_strict
+  - lasso_moderate
+  - rfe_small
+  - rfe_medium
+  - random_forest_small
+  - random_forest_medium
+
+dimensionality_methods:
+  - pca_small
+  - pca_medium
+  - pca_95_variance
+
+# Note: Sequential and wrapper methods excluded for large datasets (too slow)
+# Note: Optimization methods excluded for initial testing (too slow)
+# Note: Ensemble methods require programmatic configuration (tested separately)
+

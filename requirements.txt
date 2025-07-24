@@ -1,0 +1,73 @@
+# Core dependencies
+pandas>=1.5.0
+numpy>=1.21.0
+scikit-learn>=1.1.0
+matplotlib>=3.5.0
+seaborn>=0.11.0
+
+# Data processing and storage
+pyarrow>=10.0.0  # For parquet support
+h5py>=3.7.0      # For HDF5 support
+openpyxl>=3.0.0  # For Excel support
+
+# Configuration and serialization
+pyyaml>=6.0
+toml>=0.10.0
+joblib>=1.2.0
+pickle-mixin>=1.0.2
+
+# Validation and type checking
+pydantic>=1.10.0
+marshmallow>=3.19.0
+cerberus>=1.3.0
+
+# Logging and monitoring
+loguru>=0.6.0
+structlog>=22.0.0
+psutil>=5.9.0    # For memory monitoring
+
+# Testing framework
+pytest>=7.0.0
+pytest-cov>=4.0.0
+pytest-xdist>=3.0.0
+pytest-mock>=3.10.0
+pytest-timeout>=2.1.0
+pytest-benchmark>=4.0.0
+hypothesis>=6.0.0  # Property-based testing
+
+# Code quality (removed for unit testing only)
+# black>=22.0.0
+# isort>=5.10.0
+# flake8>=5.0.0
+# mypy>=0.991
+# pylint>=2.15.0
+# pre-commit>=2.20.0
+
+# Documentation (removed for unit testing only)
+# sphinx>=5.0.0
+# sphinx-rtd-theme>=1.0.0
+# sphinx-autodoc-typehints>=1.19.0
+# myst-parser>=0.18.0
+
+# Performance and optimization
+# numba>=0.56.0
+# cython>=0.29.0
+dask[complete]>=2023.1.0   # For distributed computing (Phase 2)
+dask-ml>=2023.3.24          # Distributed machine learning (Phase 2)
+# ray>=2.0.0       # Alternative distributed computing
+
+# Caching (removed for unit testing only)
+# redis>=4.3.0
+# diskcache>=5.4.0
+# cachetools>=5.2.0
+
+# Visualization and reporting (removed for unit testing only)
+# plotly>=5.10.0
+# dash>=2.6.0
+
+# CI/CD and deployment (removed for unit testing only)
+# docker>=6.0.0
+
+# Security (removed for CI compatibility)
+# bandit>=1.7.0
+# safety>=2.2.0

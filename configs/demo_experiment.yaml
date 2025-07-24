@@ -1,0 +1,23 @@
+cache:
+  enabled: true
+  type: memory
+description: Demonstration of utility system capabilities
+logging:
+  enable_file: true
+  level: INFO
+models:
+- class: LogisticRegressionModel
+  params:
+    C: 1.0
+name: utility_demo_experiment
+random_state: 42
+selectors:
+- class: VarianceThresholdSelector
+  params:
+    threshold: 0.01
+- class: ANOVASelector
+  params:
+    k: 5
+validation:
+  test_size: 0.2
+  type: train_test_split

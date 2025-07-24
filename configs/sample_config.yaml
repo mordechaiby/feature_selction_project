@@ -1,0 +1,35 @@
+dimensionality:
+  description: Dimensionality reduction techniques
+  enabled: true
+  methods:
+  - pca_medium
+model_based:
+  description: Machine learning model-based selection
+  enabled: true
+  max_features_limit: 10000
+  methods:
+  - lasso_moderate
+preprocessing:
+  description: Basic data cleanup and preprocessing
+  enabled: true
+  methods:
+  - variance_threshold
+  - drop_correlation
+sequential:
+  description: Sequential feature selection methods
+  enabled: false
+  max_features_limit: 1000
+  methods:
+  - forward_selection
+statistical:
+  description: Statistical significance-based selection
+  enabled: true
+  methods:
+  - anova_medium
+  - select_percentile_25
+wrapper:
+  description: Wrapper-based optimization methods
+  enabled: false
+  max_features_limit: 500
+  methods:
+  - genetic_algorithm

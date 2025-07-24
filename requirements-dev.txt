@@ -1,0 +1,80 @@
+# Development dependencies
+# Include all production dependencies
+-r requirements.txt
+
+# Testing framework and extensions
+pytest>=7.0.0
+pytest-cov>=4.0.0          # Coverage reporting
+pytest-sugar>=0.9.0        # Better pytest output
+pytest-clarity>=1.0.0      # Better assertion messages
+pytest-randomly>=3.12.0    # Random test order
+pytest-repeat>=0.9.0       # Repeat tests
+pytest-rerunfailures>=10.0.0  # Rerun failed tests
+hypothesis>=6.0.0           # Property-based testing
+
+# Code formatting and linting (removed for unit testing only)
+# black>=23.0.0              # Code formatter
+# isort>=5.0.0               # Import sorter
+# flake8>=6.0.0              # Linting
+# mypy>=1.0.0                # Type checking
+# pylint>=2.15.0             # Code analysis
+
+# Debugging and profiling (removed for unit testing only)
+# pdbpp>=0.10.0
+# ipdb>=0.13.0
+# line_profiler>=4.0.0
+# memory_profiler>=0.60.0
+# py-spy>=0.3.0
+
+# Code analysis (removed for unit testing only)
+# vulture>=2.6.0       # Find dead code
+# radon>=5.1.0         # Code complexity
+# xenon>=0.9.0         # Code complexity monitoring
+# mccabe>=0.7.0        # Complexity checker
+
+# Documentation tools (removed for unit testing only)
+# sphinx>=5.0.0              # Documentation generator
+# sphinx-rtd-theme>=1.0.0    # Read the Docs theme
+# sphinx-autobuild>=2021.3.0
+# sphinx-copybutton>=0.5.0
+# sphinx-design>=0.3.0
+# nbsphinx>=0.8.0
+
+# Git hooks and automation (removed for unit testing only)
+# pre-commit-hooks>=4.4.0
+# commitizen>=2.35.0
+# bump2version>=1.0.0
+
+# Performance testing (removed for unit testing only)
+# locust>=2.12.0       # Load testing
+pytest-benchmark>=4.0.0  # Keep for basic benchmarking
+
+# Database and storage testing (removed for unit testing only)
+# pytest-postgresql>=4.1.0
+# pytest-redis>=3.0.0
+
+# Mock and fixtures
+responses>=0.22.0
+factory-boy>=3.2.0
+freezegun>=1.2.0     # Time mocking
+
+# Notebook development (removed for CI compatibility)
+# nbdev>=2.3.0
+# nbstripout>=0.6.0
+# jupyter-contrib-nbextensions>=0.5.0
+
+# Type checking extensions
+mypy-extensions>=0.4.0
+typing-extensions>=4.4.0
+
+# Linting extensions (removed for unit testing only)
+# flake8-bugbear>=22.0.0
+# flake8-docstrings>=1.6.0
+# flake8-import-order>=0.18.0
+# flake8-annotations>=2.9.0
+
+# Security scanning (removed for CI compatibility)
+# bandit>=1.7.0              # Security linter
+# safety>=2.0.0              # Dependency vulnerability scanner
+# semgrep>=0.122.0           # Not supported on Windows
+# pip-audit>=2.6.0 

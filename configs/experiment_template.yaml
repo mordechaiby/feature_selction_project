@@ -1,0 +1,69 @@
+cache:
+  cache_dir: .cache
+  enabled: true
+  type: file
+description: Example experiment configuration
+logging:
+  enable_file: true
+  level: INFO
+  log_file: logs/experiment.log
+models:
+- class: src.implementations.models.LogisticRegressionModel
+  params:
+    C: 1.0
+    random_state: 42
+name: example_experiment
+random_state: 42
+selectors:
+- class: src.implementations.selectors.VarianceThresholdSelector
+  params:
+    threshold: 0.01
+- class: src.implementations.selectors.ANOVASelector
+  params:
+    k: 100
+    mode: classification
+# NEW SELECTORS (Phase 1.1-1.3):
+# Ensemble selectors:
+# - class: src.implementations.selectors.VotingSelector
+#   params:
+#     selectors: [...]  # List of base selectors
+#     voting_threshold: 0.5
+# - class: src.implementations.selectors.UnionSelector
+#   params:
+#     selectors: [...]  # List of base selectors
+# - class: src.implementations.selectors.IntersectionSelector
+#   params:
+#     selectors: [...]  # List of base selectors
+# - class: src.implementations.selectors.StackingSelector
+#   params:
+#     base_selectors: [...]  # List of base selectors
+#     meta_selector: ...  # Meta selector
+# Statistical selectors:
+# - class: src.implementations.selectors.ChiSquareSelector
+#   params:
+#     k: 50
+# - class: src.implementations.selectors.InformationGainSelector
+#   params:
+#     k: 50
+#     mode: classification
+#     random_state: 42
+# - class: src.implementations.selectors.ReliefFSelector
+#   params:
+#     k: 50
+#     n_neighbors: 10
+#     random_state: 42
+# Optimization selectors:
+# - class: src.implementations.selectors.SimulatedAnnealingSelector
+#   params:
+#     n_features_to_select: 20
+#     max_iterations: 50
+#     random_state: 42
+# - class: src.implementations.selectors.GreedySelector
+#   params:
+#     n_features_to_select: 20
+#     min_improvement: 0.001
+#     random_state: 42
+validation:
+  n_splits: 5
+  random_state: 42
+  type: cross_validation

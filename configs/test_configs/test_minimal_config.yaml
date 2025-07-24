@@ -1,0 +1,24 @@
+preprocessing:
+  enabled: true
+  methods: ['variance_threshold', 'drop_missing']
+  description: 'Basic preprocessing with variance threshold and missing value removal'
+
+statistical:
+  enabled: false
+  methods: []
+
+model_based:
+  enabled: false
+  methods: []
+
+dimensionality:
+  enabled: false
+  methods: []
+
+sequential:
+  enabled: false
+  methods: []
+
+wrapper:
+  enabled: false
+  methods: [] 
