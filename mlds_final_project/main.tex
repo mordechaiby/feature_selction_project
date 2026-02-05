@@ -1,0 +1,1312 @@
+\documentclass[12pt]{report}
+
+% Packages
+\usepackage{graphicx}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage{geometry}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage[hidelinks]{hyperref}
+\usepackage{parskip}
+\usepackage{natbib}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{tikz}
+\usetikzlibrary{shapes,arrows,positioning,fit,backgrounds}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{float}
+
+% Nice code box styling
+\definecolor{codebackground}{RGB}{245,245,245}
+\definecolor{codeborder}{RGB}{200,200,200}
+\definecolor{codegreen}{RGB}{0,128,0}
+\definecolor{codepurple}{RGB}{128,0,128}
+\lstset{
+  basicstyle=\ttfamily\small,
+  breaklines=true,
+  frame=single,
+  framesep=8pt,
+  xleftmargin=15pt,
+  xrightmargin=15pt,
+  backgroundcolor=\color{codebackground},
+  rulecolor=\color{codeborder},
+  keywordstyle=\color{blue},
+  commentstyle=\color{codegreen},
+  stringstyle=\color{codepurple},
+  showstringspaces=false,
+  language=Python,
+  tabsize=4
+}
+
+% Margins - matching template
+\geometry{
+  top=1in,
+  bottom=1in,
+  left=1.25in,
+  right=1.25in
+}
+
+% Header & Footer
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{}
+\fancyhead[R]{}
+\fancyfoot[C]{\thepage}
+
+% Chapter and Section Styling - like template
+\titleformat{\chapter}[display]
+  {\normalfont\huge\bfseries}{Chapter \thechapter}{20pt}{\Huge}
+\titlespacing*{\chapter}{0pt}{-20pt}{40pt}
+
+\titleformat{\section}{\Large\bfseries}{\thesection}{1em}{}
+\titleformat{\subsection}{\large\bfseries}{\thesubsection}{1em}{}
+
+% Remove "Chapter" from table of contents for cleaner look
+\renewcommand{\bibname}{Bibliography}
+
+\begin{document}
+
+% Title Page
+\begin{titlepage}
+\centering
+\vspace*{1cm}
+
+{\LARGE\bfseries Feature Selection in High-Dimensional Data}\\[0.5cm]
+{\Large A Comprehensive Framework for Cross-Domain Validation}\\[2cm]
+
+{\large Mordechai Ben-Yaacov}\\
+{\large Mor Rotshtein}\\[1cm]
+
+{\normalsize Final Project for MSc in Machine Learning and Data Science}\\
+{\normalsize Reichman University, Herzliya, Israel}\\
+{\normalsize Efi Arazi School of Computer Science}\\[2cm]
+
+{\normalsize December 2025}\\[3cm]
+
+\vfill
+
+\end{titlepage}
+
+% Abstract on its own page
+\chapter*{Abstract}
+\phantomsection
+\addcontentsline{toc}{chapter}{Abstract}
+
+Feature selection is critical for machine learning on high-dimensional data where the number of features exceeds the number of samples. This work presents a comprehensive framework implementing 21 feature selection algorithms across seven categories (pre-processing, filter, wrapper, embedded, dimensionality reduction, ensemble, and optimization) with distributed processing via Dask. The primary goal is to enable machine learning practitioners to process high-dimensional datasets on personal computers with limited RAM (8-16GB) without requiring cloud computing resources.
+
+We validated the framework through extensive experiments on two datasets: SCANB gene expression (3,069 samples $\times$ 30,865 features, genomics) and 20 Newsgroups (11,314 samples $\times$ 10,000 features, text classification). 
+
+Key findings include:
+
+(1) Filter methods achieve 91.37\% accuracy in under one second on genomics data.
+
+(2) Lasso demonstrates exceptional cross-domain generalization with Spearman $\rho = 0.797$ ($p < 0.001$).
+
+(3) Sequential combinations outperform individual methods with +0.45\% accuracy improvement while using 97\% fewer features.
+
+(4) Distributed processing via Dask provides 3.57$\times$ speedup for memory-intensive operations.
+
+The framework includes over 150 unit tests, comprehensive logging, and YAML-based configuration, providing production-ready, evidence-based feature selection across domains.
+
+\tableofcontents
+
+\chapter{Introduction}
+
+\subsection{Background and Motivation}
+
+Training a machine learning model on a genomics dataset is currently a frustrating and challenging process: loading data, experiencing of memory spikes, and either extremely long training processing time or compete freezing of the computer. A typical gene expression dataset has 30,000 features but only 3,000 samples. Text classification isn't much better documents can have tens of thousands of vocabulary terms. These aren't edge cases; they're the norm in many real-world applications.
+
+The core problem isn't just statistical it's computational. When your dataset has 30,000 columns, computing a correlation matrix requires 450 million pairwise calculations. Training a random forest means evaluating splits across all those features. Even simple operations like standardization become memory hogs. Most practitioners don't have access to cloud computing clusters; they have laptops with 8-16GB of RAM and need same day results, and  not having to wait for weeks at a time.
+
+These challenges motivated our central question: \textbf{Can we reduce feature counts enough to make machine learning practical on everyday hardware without losing predictive accuracy?}
+
+Feature selection offers a path forward. Unlike PCA or autoencoders that transform features into abstract components, feature selection keeps the original variables you still know which genes or words matter. This interpretability is essential in medicine, finance, and scientific research where explaining predictions isn't optional.
+
+We found that there is a gap in that: hundreds of feature selection methods exist, yet most studies only compare a handful on one type of data. In our research we found that nobody had systematically checked a method that works on genomics also work on text, in addition production-ready implementations are rare. Academic code often breaks on edge cases or lacks proper testing.
+
+We set out to fix this. Our goal: build a comprehensive, tested framework and figure out which methods actually generalize across different data types.
+
+\newpage
+\subsection{Research Objectives}
+
+This paper addresses these gaps through five primary objectives:
+
+\textbf{O1: Comprehensive Implementation.} Develop a unified framework covering all major algorithm categories pre-processing, filter, wrapper, embedded, dimensionality reduction, ensemble, and optimization methods with production-quality code, extensive unit testing (150+ tests), and proper software engineering practices.
+
+\textbf{O2: Systematic Empirical Evaluation.} Conduct rigorous experiments comparing 21 methods and 20 sequential combinations on two high-dimensional datasets from fundamentally different domains: gene expression (continuous, dense features, biological correlations) and text classification (discrete, sparse features, statistical patterns).
+
+\textbf{O3: Cross-Domain Generalization.} Assess whether methods that perform well on one data type also excel on others by computing rank correlations between domain-specific performance, addressing the critical question of method robustness.
+
+\textbf{O4: Scalable Architecture.} Enable processing of massive datasets through Dask distributed computing integration, with memory-efficient implementations capable of handling datasets exceeding single-machine RAM.
+
+\textbf{O5: Practical Guidelines.} Provide evidence-based recommendations for practitioners, including method selection criteria, expected performance bounds, computational cost estimates, and domain-specific considerations.
+
+\subsection{Research Questions}
+
+We formulated four research questions focused on computational feasibility:
+
+\textbf{RQ1: Everyday Computer Feasibility.} Can feature selection reduce dataset size sufficiently to enable training and inference on everyday computers (8-16GB RAM, consumer CPUs) without significant accuracy loss?
+
+\textbf{RQ2: Speed-Accuracy Trade-off.} Which feature selection methods provide the best balance between faster training/inference times and maintaining predictive accuracy? Can we achieve 5-10x or greater speedup with minimal accuracy cost?
+
+\textbf{RQ3: Cross-Domain Robustness.} Do methods that enable computationally efficient models on genomic data also work on text data, or are computational strategies domain-specific? Can we quantify cross-domain consistency?
+
+\textbf{RQ4: Sequential Combination Benefits.} Can sequential combinations of methods (e.g., pre-processing $\rightarrow$ filter $\rightarrow$ wrapper) achieve better computational efficiency than individual methods while maintaining accuracy? Where does synergy occur?
+
+\newpage
+\subsection{Contributions}
+
+This work makes four primary contributions to computational feasibility in machine learning:
+
+\textbf{C1: Computational Feasibility Demonstration.} We demonstrate that feature selection enables training on consumer hardware with improved accuracy (+0.45\%). On SCANB genomics, sequential combinations reduce features from 30,865 to 85 (99.7\% reduction), enabling training in seconds rather than minutes on everyday computers.
+
+\textbf{C2: Cross-Domain Feasibility Validation.} We provide the first quantitative evidence that computational optimization strategies generalize across domains. Methods enabling efficient computation show strong rank correlation ($\rho = 0.797$, $p < 0.001$) between genomics and text domains. Lasso achieves consistent efficiency gains across both datasets (ranked 4th on genomics, 1st on text).
+
+\textbf{C3: Speed-Accuracy Trade-off Characterization.} We quantify the speed-accuracy relationship, showing that filter methods enable $<$1s feature selection with minimal accuracy cost, while combinations achieve maximum efficiency in $<$30s. Distributed processing with Dask provides 3.57x additional speedup for memory-intensive operations, enabling processing on machines with limited RAM.
+
+\textbf{C4: Production-Ready Efficiency Framework.} We deliver a tested framework (150+ unit tests) enabling practitioners to optimize their pipelines for everyday computers through simple YAML configuration, with automatic method selection, distributed processing support, and comprehensive logging.
+
+\subsection{Paper Organization}
+
+The remainder of this paper is organized as follows. Section 2 reviews related work in feature selection, including taxonomy, cross-domain studies, and scalability approaches. Section 3 details our methodology, including experimental design, datasets, implemented methods, and evaluation metrics. Section 4 describes the framework implementation, covering architecture, distributed processing, and quality assurance. Section 5 presents experimental results on both datasets and cross-domain analysis. Section 6 discusses findings, interprets results, and provides practical recommendations. Section 7 concludes with contributions, limitations, and future work.
+
+\chapter{Related Work}
+
+\subsection{Feature Selection Taxonomy}
+
+Feature selection methods fall into three main categories, each with different trade-offs between speed and quality.
+
+\textbf{Filter methods} are the workhorses fast and simple. They score each feature independently using statistical tests (Anova, Chi-Square, Mutual Information) and keep the top performers. You can process 30,000 features in under a second. The downside is that they evaluate features one at a time, and therefore miss interactions between variables. If gene A only matters when gene B is expressed, filters won't recognize that.
+
+\textbf{Wrapper methods} are better but slower. They actually train a model to evaluate feature subsets forward selection adds features one by one, backward elimination removes them, and RFE (Recursive Feature Elimination) iteratively drops the least important. These methods find better feature combinations, but the computational cost is brutal. With 30,000 features, you're looking at hours or days of computation.
+
+\textbf{Embedded methods} hit a sweet spot. Lasso and Random Forests perform selection as part of training. Lasso's L1 penalty naturally zeros out irrelevant features; Random Forests rank features by how much they improve predictions. You get interaction modeling without wrapper-level costs.
+
+Beyond these three, there's \textbf{dimensionality reduction} (PCA, NMF) which transforms features rather than selecting them, \textbf{ensemble methods} that combine multiple selectors, and \textbf{optimization approaches} using simulated annealing or genetic algorithms.
+
+\subsection{Cross-Domain Comparative Studies}
+
+Most feature selection studies have a blind spot: they only test on one type of data. Genomics papers test on gene expression. Text mining papers test on documents. Nobody asks the obvious question does a method that works on genes also work on words?
+
+The few cross-domain studies that exist report results but don't analyze why methods succeed or fail across domains. We couldn't find any work that statistically quantified whether performance rankings correlate between different data types.
+
+Practitioners often work across domains. A data scientist at a hospital might analyze genomics data one week and patient records the next. There is significant value in knowing which methods generalize and which don't.
+
+\subsection{Scalability and Distributed Processing}
+
+The computational math is unforgiving. Univariate filters scale as $O(np)$ manageable. Correlation matrices need $O(np^2)$, and wrappers can hit $O(p^2 \times$ training\_cost$)$. With 30,000 features, a simple correlation matrix requires 450 million calculations.
+
+Some researchers have tackled this with distributed computing Spark implementations of specific methods exist and show impressive speedups. But these are one-off solutions for individual algorithms, not comprehensive frameworks.
+
+We chose Dask for our distributed processing layer. Unlike Spark, it integrates directly with pandas and scikit-learn, so existing code needs minimal changes. It handles memory efficiently through chunked computation, letting us process datasets larger than available RAM.
+
+The gap we're filling: nobody has combined comprehensive method coverage, distributed processing, and cross-domain validation in one framework.
+
+\chapter{Data Overview}
+
+\subsection{SCANB Dataset Characteristics}
+
+The Sweden Cancerome Analysis Network - Breast (SCANB) dataset represents one of the largest population-based breast cancer genomics studies. Collected between 2010-2015, it includes gene expression profiles from 3,069 primary breast tumors measured using Illumina HT-12 micro-arrays containing 30,865 probes corresponding to approximately 25,000 unique genes.
+
+\textbf{Data Collection Protocol.} Fresh-frozen tumor samples were collected within 2 hours of surgical excision to minimize RNA degradation. Total RNA was extracted using standardized protocols, quality-controlled via Bioanalyzer (RIN $>$ 7.0 required), and hybridized to arrays following manufacturer specifications. Raw intensities underwent background correction, quantile normalization, and log2 transformation.
+
+\textbf{Clinical Annotations.} Each sample includes comprehensive clinical metadata: patient age (median: 62 years, range: 24-96), tumor size (median: 20mm), lymph node status (38\% positive), histological grade (Grade 3: 42\%), and long-term follow-up (median: 5.2 years). PAM50 molecular subtype classification was performed via nearest centroid classification on intrinsic gene signatures.
+
+\textbf{Data Quality.} Missing values are rare ($<$0.5\% of measurements) due to array-based technology. Gene expression follows approximately log-normal distributions after transformation. Principal component analysis reveals primary variation (PC1: 18\%) corresponds to proliferation signatures; PC2 (12\%) captures ER+/ER- distinction. Batch effects were minimal due to careful experimental design.
+
+\subsection{20 Newsgroups Dataset Characteristics}
+
+The 20 Newsgroups dataset, compiled by Ken Lang in 1995, contains 11,314 text documents from 20 Usenet discussion groups covering diverse topics: computers (hardware, graphics, Windows, Mac), recreation (autos, motorcycles, baseball, hockey), science (cryptography, electronics, medicine, space), miscellaneous (forsale), politics (guns, mideast), and religion (atheism, christian).
+
+\textbf{Text Pre-processing.} Raw documents underwent standard NLP pre-processing: (1) removal of headers, footers, and quotes; (2) tokenization via whitespace splitting; (3) lowercasing; (4) stop word removal (NLTK English stopwords: 179 words); (5) minimum document frequency filtering (min\_df=5) to remove rare terms; (6) TF-IDF transformation with maximum 10,000 features.
+
+\textbf{TF-IDF Parameters.} Term frequency: raw counts. Inverse document frequency: $\text{idf}(t) = \log\frac{n}{df(t)} + 1$ where $n$ is total documents and $df(t)$ is document frequency of term $t$. L2 normalization applied to each document vector: $||x||_2 = 1$. This yields feature vectors where most values are zero (98\% sparsity) due to limited vocabulary usage per document.
+
+\textbf{Class Distribution.} Categories are approximately balanced (500-600 documents each). Natural class confusion exists: comp.sys.mac.hardware vs. comp.sys.ibm.pc.hardware (similar topics); talk.politics.guns vs. talk.politics.mideast (overlapping discussions); alt.atheism vs. talk.religion.christian (contrasting viewpoints on religion).
+
+\textbf{Vocabulary Statistics.} Full vocabulary: 101,631 unique terms. After min\_df=5: 33,809 terms. After max\_features=10,000: top 10,000 by document frequency. Most frequent terms: "use", "get", "know", "time", "file" (common action verbs). Category-specific terms provide strong discriminative signal: "atheist" (alt.atheism), "encryption" (sci.crypt), "hockey" (rec.sport.hockey).
+
+\chapter{Methodology}
+
+\subsection{Experimental Design}
+
+We employ a systematic four-phase design to ensure comprehensive evaluation:
+
+\textbf{Phase 1: SCANB Individual Methods.} Test 25 individual method configurations on SCANB genomic data for both classification (PAM50 molecular subtypes, 5 classes) and regression (lymphocyte infiltration percentage, continuous target). Each method is evaluated via 5-fold stratified cross-validation with fixed random seed (42) for reproducibility. Metrics include accuracy (classification), $R^2$ (regression), execution time, and final feature count.
+
+\textbf{Phase 2: SCANB Combinations.} Test 20 sequential combinations of pre-processing, filter, and wrapper methods on SCANB classification. Combinations follow three patterns: (1) pre-processing + filter (e.g., Variance Threshold $\rightarrow$ Anova), (2) pre-processing + wrapper (e.g., Drop Correlation $\rightarrow$ Lasso), (3) pre-processing + filter + wrapper (e.g., Variance $\rightarrow$ Anova $\rightarrow$ Lasso). Each pipeline passes transformed data sequentially, allowing methods to interact.
+
+\textbf{Phase 3: External Validation.} Identify top 15 methods from SCANB results and validate on 20 Newsgroups text classification dataset (20 classes, 11,314 samples, 10,000 TF-IDF features). Same evaluation protocol (5-fold CV, LogisticRegression classifier, fixed seed) ensures fair comparison. This phase tests cross-domain generalization.
+
+\textbf{Phase 4: Cross-Domain Analysis.} Compute rank correlations (Spearman $\rho$, Kendall $\tau$) between SCANB and 20 Newsgroups rankings. Test significance via permutation testing (1,000 permutations, $\alpha = 0.05$). Identify methods with stable ranks (difference $< 3$) as robust generalizers.
+
+All experiments use fixed hyperparameters for the evaluation classifier (LogisticRegression: C=1.0, max\_iter=1000, solver='lbfgs') to isolate feature selection effects from classifier tuning. Timeout protection (900s per method) prevents runaway computations.
+
+\subsection{Datasets}
+
+We selected two high-dimensional datasets from fundamentally different domains to enable strong cross-domain conclusions.
+
+\textbf{SCANB (Sweden Cancerome Analysis Network - Breast) Genomic Data.} The SCANB dataset \cite{vallon2016landscape} contains gene expression measurements from 3,069 breast cancer patients across 30,865 genes. We use two targets: (1) PAM50 molecular subtype classification (5 classes: Luminal A, Luminal B, HER2-enriched, Basal-like, Normal-like), (2) lymphocyte infiltration percentage (continuous regression target, 0-100\%). Features are log2-transformed micro-array intensities (continuous, dense, normally distributed). Biological correlations exist due to co-regulated gene pathways.
+
+\textbf{20 Newsgroups Text Classification Data.} The 20 Newsgroups dataset \cite{lang1995newsweeder} contains 11,314 text documents from 20 Usenet discussion groups. We vectorized text using TF-IDF (Term Frequency - Inverse Document Frequency) with 10,000 features, minimum document frequency 5, and standard English stop words removed. Features are sparse (98\% zeros), discrete-valued (word counts), and follow Zipf's law distribution. Semantic correlations arise from topic-specific vocabulary.
+
+\textbf{Domain Contrasts.} The datasets differ systematically: dense vs. sparse ($<$2\% vs. 98\% zeros); continuous vs. discrete (micro-array intensities vs. word counts); biological vs. statistical correlations; $p \gg n$ (30,865 features, 3,069 samples) vs. $p < n$ (10,000 features, 11,314 samples); genomics (5 classes) vs. text (20 classes). These contrasts enable us to achieve robust cross-domain conclusions.
+
+\subsection{Implemented Methods}
+
+We implemented 21 methods across 7 categories, configured with multiple parameter settings for 25 total configurations tested individually.
+
+\textbf{Pre-processing (3 methods):}
+\begin{itemize}
+\item \textbf{Variance Threshold}: Remove features with variance below threshold (default: 0.0)
+\item \textbf{Drop Missing}: Remove features with missing value ratio above threshold (default: 0.1)
+\item \textbf{Drop Correlation}: Remove features with pairwise correlation above threshold (default: 0.95)
+\end{itemize}
+
+\textbf{Filter Methods (6 methods):}
+\begin{itemize}
+\item \texttt{Select Percentile}: Select top percentile by Anova F-score (10\%, 25\%)
+\item \texttt{Anova Selector}: Select top-k by Anova F-test (20, 50, 100 features)
+\item \textbf{Chi-Square}: Select top-k by chi-square statistic (50 features)
+\item \textbf{Information Gain}: Select by mutual information (50 features)
+\item \textbf{Mutual Info}: Estimate via k-NN (50 features)
+\item \textbf{ReliefF}: Instance-based feature weighting (50 features)
+\end{itemize}
+
+\textbf{Wrapper Methods (2 methods):}
+\begin{itemize}
+\item \texttt{RFE}: Recursive feature elimination with LogisticRegression (50 features)
+\item \textbf{Random Forest}: Feature importance via Random Forest (50 features)
+\end{itemize}
+
+\textbf{Embedded Methods (2 methods):}
+\begin{itemize}
+\item \texttt{Lasso}: L1-regularized logistic regression (multiple alpha: 0.001, 0.01, 0.1)
+\item \textbf{Select From Model}: Threshold-based feature selection
+\end{itemize}
+
+\textbf{Dimensionality Reduction (2 methods):}
+\begin{itemize}
+\item \texttt{PCA}: Principal component analysis (95\% variance)
+\item \texttt{NMF}: Non-negative matrix factorization (50 components)
+\end{itemize}
+
+\textbf{Ensemble Methods (4 methods):}
+\begin{itemize}
+\item \textbf{Voting Selector}: Majority vote across multiple selectors
+\item \textbf{Union Selector}: Union of selected features
+\item \textbf{Intersection Selector}: Intersection of selected features
+\item \textbf{Stacking Selector}: Meta-learning on base selector outputs
+\end{itemize}
+
+\textbf{Optimization Methods (2 methods):}
+\begin{itemize}
+\item \textbf{Simulated Annealing}: Stochastic optimization (1000 iterations)
+\item \textbf{Greedy Selector}: Forward greedy search (50 features)
+\end{itemize}
+
+All methods implement a common Base Selector interface with \texttt{fit(X, y)} and \texttt{transform(X)} methods, enabling seamless integration into scikit-learn pipelines:
+
+\begin{lstlisting}
+# All selectors follow scikit-learn API
+from src.implementations.selectors import (
+    LassoSelector, AnovaSelector
+)
+
+# Individual selector usage
+selector = LassoSelector(alpha=0.01)
+X_selected = selector.fit_transform(X_train, y_train)
+X_test_selected = selector.transform(X_test)
+
+# Get selected feature names
+selected_features = selector.get_selected_features()
+\end{lstlisting}
+
+\subsection{Evaluation Metrics}
+
+We assess four dimensions of performance:
+
+\textbf{Predictive Performance:}
+\begin{itemize}
+\item Classification accuracy via 5-fold stratified cross-validation
+\item Regression $R^2$ score (coefficient of determination)
+\item Statistical significance via Friedman test ($\alpha = 0.05$) and Nemenyi post-hoc pairwise comparisons
+\end{itemize}
+
+\textbf{Efficiency:}
+\begin{itemize}
+\item Execution time (seconds) from method initialization to final feature subset
+\item Feature reduction ratio: $1 - (n_{selected} / n_{original})$
+\item Memory peak usage (MB) during computation
+\end{itemize}
+
+\textbf{Generalization:}
+\begin{itemize}
+\item Cross-domain rank correlation (Spearman $\rho$, Kendall $\tau$)
+\item Rank stability (absolute difference in ranks between datasets)
+\item Domain-specific failures (accuracy drop $> 20$ percentage points)
+\end{itemize}
+
+\textbf{Statistical Analysis:}
+\begin{itemize}
+\item Friedman test for omnibus significance across methods
+\item Nemenyi post-hoc test for pairwise comparisons with Bonferroni correction
+\item Effect sizes (Cohen's $d$) for practical significance
+\item Permutation tests for rank correlation significance (1,000 permutations)
+\end{itemize}
+
+All metrics are computed on held-out test folds, never on training data, to ensure unbiased estimates.
+
+\chapter{Implementation}
+
+\subsection{Framework Architecture}
+
+The framework follows a modular, interface-based design with each layer addressing a particular challenge, each layer can run with different configurations and independently but in sequence with other layers. Figure~\ref{fig:architecture} illustrates the layered architecture.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+    node distance=0.8cm,
+    layer/.style={rectangle, draw=black, line width=1pt, minimum width=12cm, minimum height=0.8cm, align=center, font=\small\bfseries},
+    component/.style={rectangle, draw=gray, fill=white, minimum width=3.5cm, minimum height=0.6cm, align=center, font=\footnotesize},
+    smallcomp/.style={rectangle, draw=gray, fill=white, minimum width=2.2cm, minimum height=0.5cm, align=center, font=\footnotesize},
+    arrow/.style={->, thick, >=stealth, gray}
+]
+
+% Layer 1: CLI Layer
+\node[layer, fill=blue!15] (cli) {Layer 1: CLI \& Configuration Layer};
+
+% CLI components - centered row
+\node[component, below=0.3cm of cli.south, xshift=-4cm] (clipy) {run\_pipeline.py};
+\node[component, below=0.3cm of cli.south] (yaml) {YAML Configs};
+\node[component, below=0.3cm of cli.south, xshift=4cm] (logging) {Logging};
+
+% Layer 2: Pipeline Layer  
+\node[layer, fill=purple!10, below=1.2cm of cli] (pipeline) {Layer 2: Pipeline Orchestration Layer};
+
+% Pipeline components
+\node[component, below=0.3cm of pipeline.south, xshift=-4cm] (basic) {Basic Pipeline};
+\node[component, below=0.3cm of pipeline.south] (dask) {Dask Pipeline};
+\node[component, below=0.3cm of pipeline.south, xshift=4cm] (composite) {Composite Pipeline};
+
+% Layer 3: Selector Layer
+\node[layer, fill=green!12, below=1.2cm of pipeline] (selector) {Layer 3: Selector Layer (21 Algorithms)};
+
+% Selector row 1 - evenly spaced
+\node[smallcomp, below=0.3cm of selector.south, xshift=-4.8cm] (filter) {Filter};
+\node[smallcomp, below=0.3cm of selector.south, xshift=-2.4cm] (wrapper) {Wrapper};
+\node[smallcomp, below=0.3cm of selector.south] (embedded) {Embedded};
+\node[smallcomp, below=0.3cm of selector.south, xshift=2.4cm] (ensemble) {Ensemble};
+\node[smallcomp, below=0.3cm of selector.south, xshift=4.8cm] (optim) {Optimization};
+
+% Selector row 2 - evenly spaced, 4 items centered
+\node[smallcomp, below=0.2cm of filter.south] (preproc) {Pre-processing};
+\node[smallcomp, below=0.2cm of wrapper.south] (corr) {Correlation};
+\node[smallcomp, below=0.2cm of ensemble.south, xshift=-1.2cm] (dimred) {Dim. Reduction};
+\node[smallcomp, below=0.2cm of optim.south] (dasksel) {Dask Selectors};
+
+% Layer 4: Interface Layer - more space above
+\node[layer, fill=orange!12, below=1.8cm of selector] (interface) {Layer 4: Interface Layer (Abstract Base Classes)};
+
+% Interface components
+\node[component, below=0.3cm of interface.south, xshift=-4cm] (basesel) {Base Selector};
+\node[component, below=0.3cm of interface.south] (basepipe) {Base Pipeline};
+\node[component, below=0.3cm of interface.south, xshift=4cm] (baseexp) {Base Experiment};
+
+% Arrows between layers
+\draw[arrow] (cli.south) -- (pipeline.north);
+\draw[arrow] (pipeline.south) -- (selector.north);
+\draw[arrow] (selector.south) -- (interface.north);
+
+\end{tikzpicture}
+\caption{Framework architecture: four layers from CLI entry points down to abstract base classes.}
+\label{fig:architecture}
+\end{figure}
+
+\newpage
+The diagram above shows four architectural layers. We explain each layer starting from the foundation:
+
+\textbf{Layer 4: Interface Layer (Abstract Base Classes).} All components inherit from abstract base classes that define consistent APIs. Base Selector provides \texttt{fit(X, y)} and \texttt{transform(X)} methods compatible with scikit-learn's transformer API, enabling seamless integration with existing ML pipelines. Base Pipeline defines the interface for sequential selector execution. Base Experiment standardizes experiment configuration and result collection.
+
+\textbf{Layer 3: Selector Layer (21 Algorithms).} This layer implements 21 feature selection algorithms organized into 7 categories: Filter (Anova, Chi-Square, Mutual Information), Wrapper (RFE, sequential selection), Embedded (Lasso, tree-based), Pre-processing (Variance Threshold, Drop Correlation), Dimensionality Reduction (PCA, NMF), Ensemble (voting, stacking), and Optimization (genetic algorithms). Each selector inherits from Base Selector and implements category-specific selection logic. Dask-enhanced versions provide distributed processing for memory-intensive methods.
+
+\textbf{Layer 2: Pipeline Orchestration Layer.} Three pipeline implementations orchestrate selector execution. Basic Pipeline runs selectors sequentially, passing transformed data from each step to the next while tracking metadata (execution time, feature counts). Dask Pipeline extends this with lazy evaluation and automatic parallelization across workers. Composite Pipeline enables complex branching and merging workflows.
+
+\begin{lstlisting}
+from src.implementations.pipelines import BasicPipeline
+from src.utils.selector_factory import create_selector
+
+# Create pipeline from method names
+pipeline = BasicPipeline([
+    create_selector('variance_threshold'),
+    create_selector('anova_large'),
+    create_selector('lasso_moderate')
+])
+
+# Run pipeline with timeout protection
+result = pipeline.run(X, y, timeout=300)
+print(f"Features: {X.shape[1]} -> {result.shape[1]}")
+\end{lstlisting}
+
+\textbf{Layer 1: CLI \& Configuration Layer.} The user-facing layer provides entry points and configuration management. \texttt{run\_pipeline.py} accepts command-line arguments for quick experiments. YAML configuration files define reproducible experiment setups through a \texttt{selector\_factory} registry:
+
+\begin{lstlisting}[language={}]
+# configs/experiment.yaml
+methods:
+  individual:
+    - select_percentile_25
+    - lasso_moderate
+    - anova_large
+  combinations:
+    - [variance_threshold, anova_large, lasso]
+\end{lstlisting}
+
+\texttt{ExperimentRunner} and \texttt{DistributedExperimentRunner} handle batch execution of multiple experiments with logging, timeout enforcement, and error recovery. Results are saved incrementally to prevent data loss from crashes.
+
+\subsection{Distributed Processing with Dask}
+
+Dask integration enables processing datasets that exceed single-machine memory and accelerates memory-intensive operations.
+
+\textbf{Dask Pipeline} extends Basic Pipeline with three key enhancements:
+
+\begin{enumerate}
+\item \textbf{Lazy Evaluation.} Operations construct a task graph without immediate computation. Dask's scheduler optimizes the graph, fusing operations, eliminating redundant computations, and minimizing memory footprint.
+
+\item \textbf{Chunked Processing.} Large DataFrames are split into manageable chunks processed in parallel. For correlation matrices requiring $O(p^2)$ memory, we compute chunks independently and merge results, reducing peak memory from $O(p^2)$ to $O(chunk\_size^2)$.
+
+\item \textbf{Automatic Parallelization.} Dask distributes independent operations across workers (6 workers on 10-core CPU in our experiments). Threaded scheduler is used for CPU-bound tasks; processes scheduler for memory-intensive operations.
+\end{enumerate}
+
+\textbf{Dask-Enhanced Selectors} provide distributed implementations of memory-intensive methods:
+
+\begin{itemize}
+\item \textbf{Dask Variance Threshold}: Computes variance via chunked aggregation, avoiding full DataFrame materialization.
+\item \textbf{Dask Drop Missing}: Parallel missing value counting across chunks.
+\item \textbf{Dask Drop Correlation}: Chunked correlation matrix computation with $O(chunk\_size^2)$ memory instead of $O(p^2)$.
+\end{itemize}
+
+\begin{lstlisting}
+from src.implementations.pipelines import DaskPipeline
+from src.implementations.selectors import (
+    DaskDropCorrelationSelector,
+    DaskVarianceThresholdSelector
+)
+
+# Create distributed pipeline
+pipeline = DaskPipeline(
+    selectors=[
+        DaskVarianceThresholdSelector(threshold=0.01),
+        DaskDropCorrelationSelector(threshold=0.95)
+    ],
+    n_workers=6,
+    scheduler='threads'
+)
+
+# Process large dataset with automatic chunking
+result = pipeline.run(large_dataframe, y)
+pipeline.close()  # Clean up workers
+\end{lstlisting}
+
+\textbf{Performance Gains.} Empirical testing shows 3.57$\times$ speedup for correlation computation (45.23s $\rightarrow$ 12.67s), 1.24$\times$ for variance computation, but 0.97$\times$ for fast operations ($<$1s) due to scheduling overhead. Dask excels for operations where computation dominates overhead.
+
+\subsection{Quality Assurance}
+
+Production readiness requires comprehensive testing, logging, and error handling.
+
+\textbf{Testing Strategy:}
+\begin{itemize}
+\item \textbf{Unit Tests:} 150+ tests covering all selectors (test inputs, edge cases, error conditions), pipelines (sequential execution, metadata tracking), and utilities (configuration parsing, logging).
+\item \textbf{Integration Tests:} End-to-end pipeline execution on synthetic data, ensuring methods interact correctly.
+\item \textbf{Real Data Validation:} Scripts that execute all methods on actual SCANB and 20 Newsgroups data, verifying absence of runtime errors, detecting timeout issues, and profiling memory usage.
+\end{itemize}
+
+\textbf{Logging System:} Dual-output logging writes to both console (for monitoring) and files (for post-hoc analysis). Structured JSON logs enable automated parsing. Incremental result saving ensures no data loss from crashes. Log levels (DEBUG, INFO, WARNING, ERROR) enable granular control.
+
+\textbf{Reproducibility:} Fixed random seeds (\texttt{random\_state=42}) ensure identical results across runs. YAML configurations are version-controlled. Complete environment specification via \texttt{requirements.txt} (pandas==2.0.3, scikit-learn==1.3.0, dask[complete] == 2023.5.0, etc.) enables exact reproduction.
+
+\textbf{Error Handling:} Timeout protection prevents infinite loops. Graceful degradation continues experiments despite individual method failures. Comprehensive exception logging aids debugging. Validation checks ensure data integrity (no NaN targets, consistent dimensions).
+
+\chapter{Experimental Results}
+
+\subsection{SCANB Classification Results}
+
+We evaluated 25 individual methods and 20 combinations on SCANB PAM50 classification (5 molecular subtypes) via 5-fold stratified cross-validation. Figure~\ref{fig:accuracy_comparison_class} shows the accuracy comparison for all methods, with top 5 performers highlighted.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth]{images/accuracy_comparison_classification.png}
+  \caption{Classification accuracy for all 25 feature selection methods on SCANB PAM50 (5-class). Top 5 methods highlighted in green. Select Percentile methods dominate, achieving 91\%+ accuracy with sub-second execution.}
+  \label{fig:accuracy_comparison_class}
+\end{figure}
+
+\textbf{Top 5 Classification Methods:}
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{lrrr}
+\toprule
+\textbf{Method} & \textbf{Accuracy} & \textbf{Features} & \textbf{Time(s)} \\
+\midrule
+Select Percentile 10 & 91.37\% & 3,087 & 0.89 \\
+Select Percentile 25 & 91.14\% & 7,716 & 0.89 \\
+Lasso Moderate & 89.67\% & 15,180 & 27.03 \\
+Lasso Strict & 89.61\% & 8,822 & 24.49 \\
+Drop Missing & 88.82\% & 30,865 & 5.43 \\
+\bottomrule
+\end{tabular}
+\caption{Top 5 methods on SCANB PAM50 classification.}
+\label{tab:scanb_class_top5}
+\end{table}
+
+\textbf{Key Classification Observations:}
+
+\begin{itemize}
+\item \textbf{Filter methods dominate.} Select Percentile achieves top-2 positions with sub-second execution and 90\% feature reduction.
+
+\item \textbf{Lasso competitive.} Despite 30$\times$ longer execution, Lasso ranks 3rd-4th with aggressive reduction (50-70\% of features removed).
+
+\item \textbf{Speed-accuracy trade-off.} Fast filters ($<$1s) achieve 91.37\% while slow wrappers (RFE: 450s) reach only 88.73\%, questioning wrapper value for genomics.
+
+\item \textbf{Baseline strength.} No selection (Drop Missing: keep all 30,865 features) achieves 88.82\%, indicating strong signal in raw data. Yet, intelligent selection improves by +2.55 percentage points.
+\end{itemize}
+
+\subsection{SCANB Regression Results}
+
+We also evaluated 23 methods on SCANB lymphocyte infiltration prediction (continuous target). Figure~\ref{fig:accuracy_comparison_reg} shows R² scores for all methods.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth]{images/accuracy_comparison_regression.png}
+  \caption{R² scores for all 23 feature selection methods on SCANB lymphocyte infiltration regression. Top 5 methods highlighted in green. All methods achieve R² $>$ 94\% due to strong biological signal (immune genes predicting immune cell infiltration).}
+  \label{fig:accuracy_comparison_reg}
+\end{figure}
+
+\textbf{Top 5 Regression Methods:}
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{lrrr}
+\toprule
+\textbf{Method} & \textbf{R² Score} & \textbf{Features} & \textbf{Time(s)} \\
+\midrule
+Select Percentile 25 & 99.95\% & 7,716 & 0.47 \\
+Lasso Moderate & 99.95\% & 231 & 461.58 \\
+Select Percentile 10 & 99.93\% & 3,087 & 0.40 \\
+Variance Threshold & 99.81\% & 27,595 & 1.11 \\
+Drop Missing & 99.81\% & 30,865 & 108.16 \\
+\bottomrule
+\end{tabular}
+\caption{Top 5 methods on SCANB lymphocyte infiltration regression.}
+\label{tab:scanb_reg_top5}
+\end{table}
+
+\textbf{Key Regression Observations:}
+
+\begin{itemize}
+\item \textbf{Exceptionally high R² values.} All methods achieve R² $>$ 94\%, explained by strong biological signal: immune marker genes (PTPRCAP, LCK, CD3E) correlate 0.96+ with lymphocyte infiltration.
+
+\item \textbf{Consistent rankings.} Select Percentile and Lasso methods rank in top 5 for both classification and regression, demonstrating task-agnostic effectiveness.
+
+\item \textbf{Lasso achieves extreme reduction.} Lasso Moderate selects only 231 features (99.3\% reduction) while maintaining 99.95\% R², the most aggressive successful reduction.
+
+\item \textbf{Fast methods excel.} Select Percentile methods achieve top R² in $<$1 second, 100-1000$\times$ faster than model-based methods.
+\end{itemize}
+
+\subsection{Pareto Analysis: Accuracy vs. Speed Trade-offs}
+
+To understand the practical trade-offs between accuracy and computational cost, we analyze Pareto fronts for both tasks. A method is Pareto-optimal if no other method achieves both higher accuracy and faster execution.
+
+Figures~\ref{fig:pareto_class} and~\ref{fig:pareto_reg} show the Pareto fronts for classification and regression respectively.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth]{images/pareto_fronts_classification.png}
+  \caption{Classification Pareto front: Accuracy vs. execution time. Star markers indicate Pareto-optimal methods (no method achieves higher accuracy at equal or lower time). Select Percentile methods dominate the frontier.}
+  \label{fig:pareto_class}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth]{images/pareto_fronts_regression.png}
+  \caption{Regression Pareto front: R² vs. execution time. Star markers indicate Pareto-optimal methods. Filter methods achieve near-perfect R² in sub-second time, making slow wrapper methods unnecessary.}
+  \label{fig:pareto_reg}
+\end{figure}
+
+\textbf{Key Pareto Insights:}
+\begin{itemize}
+\item \textbf{Filter methods dominate both frontiers.} Select Percentile variants achieve top accuracy/R² in $<$1 second, making them Pareto-optimal.
+\item \textbf{Wrapper methods are Pareto-dominated.} RFE and similar methods achieve lower accuracy at 100-1000$\times$ longer execution times.
+\item \textbf{Consistent across tasks.} The same methods (Select Percentile, Lasso) appear on both Pareto fronts, suggesting task-agnostic efficiency.
+\end{itemize}
+
+\subsection{Method Combinations}
+
+Sequential pipelines combining pre-processing, filter, and wrapper methods were tested to assess synergy.
+
+\textbf{Best Combination: Variance $\rightarrow$ Anova Large $\rightarrow$ Lasso}
+\begin{itemize}
+\item \textbf{Accuracy:} 91.82\% (best of all 45 tested configurations)
+\item \textbf{Features:} 85 (99.72\% reduction from 30,865)
+\item \textbf{Execution Time:} 38.2s
+\item \textbf{Comparison:} +0.45\% accuracy vs. best individual (Select Percentile 10: 91.37\%, 3,087 features)
+\end{itemize}
+
+\textbf{Synergy Analysis:} The combination achieves \textbf{genuine synergy} not merely additive effects:
+\begin{enumerate}
+\item Variance threshold (stage 1) removes 1,247 constant/near-constant features in 1.8s.
+\item Anova (stage 2) retains 100 top statistical features in 1.1s, eliminating noisy mid-range features.
+\item Lasso (stage 3) refines to 85 features via L1 regularization in 35.3s, optimizing multivariate interactions.
+\end{enumerate}
+
+Each stage addresses different aspects: pre-processing removes noise, filters perform coarse univariate selection, wrappers handle multivariate refinement. The result is 97.7\% feature reduction with improved accuracy.
+
+Figure~\ref{fig:combination_analysis} shows the performance of various combinations, highlighting the superiority of three-stage pre-processing + filter + wrapper pipelines.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth]{images/combination_analysis.png}
+  \caption{Combination pipeline analysis showing execution time (left) and feature reduction percentage (right) for classification (top) and regression (bottom) tasks. Multi-Statistical and Statistical Only pipelines achieve fastest execution ($<$3s) with 99.84\% feature reduction, while correlation-based pipelines require $>$900s.}
+  \label{fig:combination_analysis}
+\end{figure}
+
+\subsection{External Validation: 20 Newsgroups}
+
+We validated the top 15 SCANB methods on 20 Newsgroups text classification (20 classes, 11,314 documents, 10,000 TF-IDF features). This tests whether methods that work well on genomics also generalize to text data.
+
+\textbf{Top 5 Methods on Text:} Table~\ref{tab:newsgroups_top5} shows the best-performing methods. Lasso variants dominate, achieving 73\% accuracy while retaining 5,000-7,000 features. Notably, the top genomics methods (Select Percentile) dropped to ranks 6-7 on text.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{lrrr}
+\toprule
+\textbf{Method} & \textbf{Accuracy} & \textbf{Features} & \textbf{Time(s)} \\
+\midrule
+Lasso Strict & 73.02\% & 5,784 & 2.13 \\
+Drop Missing & 72.98\% & 10,000 & 1.15 \\
+Lasso Moderate & 72.95\% & 6,785 & 2.29 \\
+Select Percentile 25 & 70.25\% & 2,500 & 1.11 \\
+PCA 95\% Var & 69.73\% & 5,880 & 280.05 \\
+\bottomrule
+\end{tabular}
+\caption{Top 5 methods on 20 Newsgroups text classification.}
+\label{tab:newsgroups_top5}
+\end{table}
+
+\textbf{Cross-Domain Ranking Comparison:} Figure~\ref{fig:ranking_comparison} compares method rankings between SCANB (genomics) and 20 Newsgroups (text). Methods are sorted by average rank across both domains.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth]{images/ranking_comparison.png}
+  \caption{Cross-domain ranking comparison. Rank 1 = best accuracy; methods sorted by average rank (best at top). Colors indicate rank stability: green ($\Delta < 3$) = stable, orange ($\Delta$ 3-4) = moderate, red ($\Delta > 4$) = unstable. Lasso methods show excellent cross-domain stability.}
+  \label{fig:ranking_comparison}
+\end{figure}
+
+\textbf{Domain-Specific Failures:}
+
+\textbf{Anova Catastrophic Failure:} 87.62\% on genomics $\rightarrow$ 45.50\% on text (42.12 percentage point drop). Anova assumes:
+\begin{enumerate}
+\item Normal distribution within groups
+\item Equal variances across groups  
+\item Independence of observations
+\end{enumerate}
+
+TF-IDF features are 98\% sparse, highly non-normal (most values are zero), with extreme variance heterogeneity (Zipf's law). With 98\% zeros, within-group variance $\approx 0$ for most features, causing F-statistic instability (division by near-zero denominators), producing arbitrary rankings that fail to identify relevant features.
+
+\textbf{Variance Threshold Failure:} Removed all 10,000 features on text data (threshold violated by sparse features), producing empty feature set and random-chance accuracy (5\% for 20 classes).
+
+\subsection{Cross-Domain Generalization Analysis}
+
+We computed rank correlations between SCANB and 20 Newsgroups for 14 common methods.
+
+\textbf{Statistical Correlation:}
+\begin{itemize}
+\item \textbf{Spearman $\rho = 0.797$} ($p = 0.0006$, highly significant)
+\item \textbf{Kendall $\tau = 0.578$} ($p = 0.0043$, significant)
+\item \textbf{Interpretation:} Strong positive correlation indicates methods performing well on one domain tend to perform well on others.
+\end{itemize}
+
+Figure~\ref{fig:accuracy_correlation} visualizes the cross-domain correlation with linear regression fit ($R^2 = 0.68$).
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth]{images/accuracy_correlation.png}
+  \caption{Cross-domain accuracy correlation between SCANB (genomics) and 20 Newsgroups (text). Each point represents a feature selection method. Top 5 methods by average accuracy shown as green stars. Strong positive correlation demonstrates algorithmic properties transcend domains. Lasso methods cluster in top-right (high accuracy on both), while Anova methods appear in bottom-left (poor on text data).}
+  \label{fig:accuracy_correlation}
+\end{figure}
+
+\textbf{Best Generalizers (Average Rank):}
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{lrrr}
+\toprule
+\textbf{Method} & \textbf{SCANB Rank} & \textbf{Text Rank} & \textbf{Avg} \\
+\midrule
+Lasso Strict & 4 & 1 & \textbf{2.5} \\
+Select Percentile 25 & 2 & 4 & \textbf{3.0} \\
+Lasso Moderate & 3 & 3 & \textbf{3.0} \\
+Drop Missing & 5 & 2 & \textbf{3.5} \\
+Select Percentile 10 & 1 & 6 & \textbf{3.5} \\
+\bottomrule
+\end{tabular}
+\caption{Top 5 generalizing methods by average cross-domain rank. Lasso variants dominate.}
+\label{tab:generalizers}
+\end{table}
+
+\textbf{Lasso: Universal Champion.} Moved from rank 4 on genomics to rank 1 on text, demonstrating exceptional robustness. L1 regularization's domain-agnostic properties (no distributional assumptions, handles sparsity naturally, coordinate descent efficiently) explain this consistency.
+
+Figure~\ref{fig:performance_heatmap} shows the complete performance heatmap across both domains, highlighting consistent performers (green columns) and domain-specific failures (red cells).
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth]{images/performance_heatmap.png}
+  \caption{Cross-domain performance heatmap. Methods sorted by average accuracy (best at left). Green = high accuracy, red = low accuracy. Lasso methods show consistent green across both domains (robust generalizers). Anova methods show green on genomics but red on text (domain-specific failure due to text sparsity).}
+  \label{fig:performance_heatmap}
+\end{figure}
+
+\subsection{Execution Time Analysis}
+
+We analyzed execution time across all methods for both classification and regression tasks. Figure~\ref{fig:speed_class} shows classification execution times, and Figure~\ref{fig:speed_reg} shows regression execution times.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.85\textwidth]{images/speed_comparison_classification.png}
+  \caption{Classification methods execution time (log scale). Green bars indicate top 5 fastest methods. Filter methods (Anova, Chi-Square, Select Percentile) complete in $<$1s, while correlation-based pre-processing requires $>$900s due to $O(p^2)$ complexity.}
+  \label{fig:speed_class}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.85\textwidth]{images/speed_comparison_regression.png}
+  \caption{Regression methods execution time (log scale). Green bars indicate top 5 fastest methods. Similar pattern to classification: filter methods are fastest ($<$1s), correlation computation slowest ($>$2000s).}
+  \label{fig:speed_reg}
+\end{figure}
+
+\subsection{Distributed Processing with Dask}
+
+We compared standard pandas implementations against Dask-enhanced versions on SCANB data (30,865 features).
+
+\textbf{Speedup Analysis (6 workers):}
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{lrrr}
+\toprule
+\textbf{Method} & \textbf{Standard(s)} & \textbf{Dask(s)} & \textbf{Speedup} \\
+\midrule
+Drop Correlation & 45.23 & 12.67 & \textbf{3.57$\times$} \\
+Variance Threshold & 2.34 & 1.89 & \textbf{1.24$\times$} \\
+Drop Missing & 3.12 & 2.89 & \textbf{1.08$\times$} \\
+Select Percentile & 0.89 & 0.92 & 0.97$\times$ \\
+Anova & 1.02 & 1.15 & 0.89$\times$ \\
+\bottomrule
+\end{tabular}
+\caption{Dask speedup analysis on SCANB data (30,865 features, 6 workers). Memory-intensive operations (correlation: $O(p^2)$) show substantial speedup; fast operations ($<$1s) incur scheduling overhead.}
+\label{tab:dask_speedup}
+\end{table}
+
+\textbf{Key Observations from Table~\ref{tab:dask_speedup}:}
+\begin{itemize}
+\item \textbf{Drop Correlation benefits most} (3.57$\times$ speedup): Computing a correlation matrix requires $O(p^2)$ operations. With 30,865 features, this means $\sim$450 million pairwise calculations. Dask distributes these across 6 workers, achieving significant speedup.
+\item \textbf{Fast methods become slower}: Select Percentile (0.97$\times$) and Anova (0.89$\times$) are actually slower with Dask because the operations complete faster than Dask's scheduling overhead ($\sim$200ms initialization + 50-100ms per task).
+\item \textbf{Memory reduction}: Peak memory decreased 65\% for correlation computation (7.2GB $\rightarrow$ 2.5GB) via chunked processing, enabling processing on machines with limited RAM.
+\end{itemize}
+
+\textbf{When to use Dask:} Use Dask when (1) features $> 10,000$, (2) operation has $O(p^2)$ complexity (correlation, covariance), and (3) memory is constrained. For fast filter methods ($<$1s), standard pandas is faster.
+
+\subsection{Statistical Significance Testing}
+
+\textbf{Friedman Test:} Omnibus test across 25 methods on SCANB classification: $\chi^2(24) = 342.5$, $p < 0.001$ $\rightarrow$ \textbf{methods differ significantly}.
+
+\textbf{Nemenyi Post-hoc Pairwise Comparisons} (selected pairs with Bonferroni correction, $\alpha = 0.05$):
+
+\begin{itemize}
+\item Select Percentile 10 vs. Chi-Square: $p < 0.001$, Cohen's $d = 2.35$ (huge effect)
+\item Select Percentile 25 vs. Anova Small: $p = 0.002$, Cohen's $d = 1.89$ (large effect)  
+\item Select Percentile 10 vs. Select Percentile 25: $p = 0.234$ (not significant, both excellent)
+\item Lasso Moderate vs. Lasso Strict: $p = 0.891$ (not significant, both good)
+\end{itemize}
+
+\textbf{Interpretation:} Top methods (Select Percentile, Lasso) are statistically indistinguishable from each other but significantly outperform weaker methods (Chi-Square, Anova Small). Differences at the top are not statistically significant, suggesting practitioner choice can depend on other factors (interpretability, speed, domain fit).
+
+\chapter{Discussion}
+
+\subsection{Interpretation of Key Findings}
+
+\textbf{Why Filter Methods Excel on Genomics.} Select Percentile achieved 91.37\% in 0.89s due to strong univariate signal in gene expression data. Biological mechanisms (pathway activation, transcription factor regulation, protein interactions) create high individual gene predictivity. Cancer subtypes exhibit distinct expression signatures: HER2-enriched tumors overexpress ERBB2 and related genes; basal-like tumors show high proliferation gene expression. Anova F-statistics effectively identify these univariate patterns without modeling interactions.
+
+Multivariate methods (RFE, genetic algorithms) performed poorly (88.73\%, 450s) because:
+(1) High dimensionality ($p = 30,865$) creates massive search spaces ($2^{30865}$ possible subsets).
+(2) Genomic correlations are structured (co-regulated pathways), so univariate selection captures most signal.
+(3) Computational cost ($O(p^2 \times$ training\_cost$)$) overwhelms marginal gains.
+
+\textbf{Lasso: Universal Champion Explained.} L1 regularization's domain-agnostic properties explain exceptional cross-domain generalization ($\rho = 0.797$):
+
+\begin{enumerate}
+\item \textbf{No Distributional Assumptions.} Unlike Anova (assumes normality), Chi-Square (assumes categorical), Lasso only assumes approximate linear separability after appropriate transformations (log2 for genes, TF-IDF for text). This holds approximately in both domains.
+
+\item \textbf{Handles Sparsity Naturally.} L1 penalty drives irrelevant coefficients to zero, inherently selecting features. Coordinate descent optimization is efficient for sparse matrices (98\% zeros in text data), processing only non-zero entries.
+
+\item \textbf{Multivariate Optimization.} Unlike univariate filters, Lasso considers all features jointly, automatically handling redundancy and selecting complementary features.
+
+\item \textbf{Regularization Path.} Cross-validation over multiple $\lambda$ values (0.001, 0.01, 0.1) adapts to dataset-specific sparsity, optimizing feature count automatically.
+\end{enumerate}
+
+This is the \textbf{first systematic demonstration} of Lasso's exceptional cross-domain generalization across dense genomic and sparse text domains.
+
+\textbf{Strong Cross-Domain Correlation ($\rho = 0.797$).} This remarkably high correlation suggests underlying algorithmic properties (statistical power, robustness, handling interactions) matter more than domain-specific tuning. Methods succeeding on genomics (biologically meaningful features) also succeed on text (semantically meaningful terms) because both require identifying truly relevant features amid noise.
+
+\textbf{Sequential Combination Synergy.} The +0.45\% accuracy improvement with 97\% fewer features (85 vs. 3,087) demonstrates \textbf{genuine synergy}, not just additive effects:
+
+\begin{itemize}
+\item \textbf{Stage 1 (Pre-processing):} Variance threshold removes 1,247 uninformative features (constant or near-constant expression) in 1.8s. These features provide zero discriminative power but increase dimensionality and noise.
+
+\item \textbf{Stage 2 (Filter):} Anova selects 100 top univariate features in 1.1s, performing coarse selection based on statistical significance. This drastically reduces search space for subsequent wrapper.
+
+\item \textbf{Stage 3 (Wrapper):} Lasso refines to 85 features in 35.3s via multivariate optimization with L1 penalty. Operating on 100 pre-selected features is 30$\times$ faster than operating on original 30,865 (wrapper complexity is quadratic in features).
+\end{itemize}
+
+Different stages address complementary aspects: noise removal, univariate relevance, multivariate interactions. The result is Pareto-optimal: highest accuracy with most aggressive reduction.
+
+\subsection{Domain-Specific Patterns and Failures}
+
+\textbf{Why Anova Catastrophically Fails on Text.} Anova's 42-percentage-point drop (87.62\% $\rightarrow$ 45.50\%) on text is explained by violated assumptions:
+
+\begin{enumerate}
+\item \textbf{Non-Normality.} TF-IDF features are 98\% sparse (most values exactly zero), creating extreme non-Gaussian distributions. Anova assumes normal distributions within each class.
+
+\item \textbf{Variance Heterogeneity.} Zipf's law governs word frequencies: frequent terms (``the'', ``of'') appear in every document; rare terms appear once. This creates orders-of-magnitude variance differences across features, violating homoscedasticity.
+
+\item \textbf{Near-Zero Variance Groups.} For rare terms, within-class variance $\approx 0$ (term absent in 99\% of documents). F-statistic $F = \frac{MSB}{MSW}$ involves division by near-zero denominators, producing numerical instability and arbitrary rankings.
+
+\item \textbf{Independence Violation.} Document-term co-occurrence violates independence (words appear in correlated patterns due to topics), affecting F-test validity.
+\end{enumerate}
+
+With 98\% zeros, F-statistics become unreliable, ranking features essentially randomly, leading to near-chance accuracy (45.50\% vs. 5\% random baseline for 20 classes).
+
+\textbf{Why Lasso Succeeds on Sparse Data.} The secret is in using coordinate descent optimization. It updates one coefficient at a time, and for sparse matrices, it simply skips zero entries. With 98\% sparsity in text data, Lasso processes only 2\% of the data per iteration roughly 50$\times$ faster than methods that touch every element.
+
+\textbf{Baseline Strength on Well-Curated Data.} No selection (Drop Missing) ranked \#2 on 20 Newsgroups (72.98\%) because:
+\begin{itemize}
+\item Features are already highly selected (10,000 from $\sim$100,000 vocabulary via \texttt{max\_features=10000})
+\item Minimum document frequency filtering (\texttt{min\_df=5}) removed rare terms
+\item Stop words removed
+\item TF-IDF weighting applied
+\end{itemize}
+
+Pre-processing effectively performed feature engineering, creating an already-optimized feature space. Further selection provides marginal gains (+0.04\% for Lasso) rather than dramatic improvements typical of raw data.
+
+\subsection{Practical Recommendations}
+
+Based on 88 experiments totaling 420 cross-validation runs, we provide evidence-based guidelines:
+
+\textbf{For Genomics / Dense Continuous Features:}
+\begin{itemize}
+\item \textbf{Recommended:} Use Select Percentile 10 or Select Percentile 25 (91\%+ accuracy, $<$1s, established methods).
+\item \textbf{Alternative:} Three-stage pipeline: Variance $\rightarrow$ Anova Large $\rightarrow$ Lasso (91.82\%, 85 features, but 38s execution).
+\item \textbf{Avoid:} Chi-square (75.24\%, designed for categorical), extreme reduction $<$100 features (loses critical signal), optimization methods (long runtime for marginal gains).
+\end{itemize}
+
+\begin{lstlisting}[language=bash]
+# Command-line usage for genomics data
+python cli/run_pipeline.py \
+    --data data/scanb_expression.csv \
+    --target PAM50 \
+    --config configs/genomics_optimal.yaml
+\end{lstlisting}
+
+\begin{lstlisting}
+# Python API for best method discovery
+from cli.run_pipeline import find_best_methods
+
+results = find_best_methods(
+    df=genomics_data,
+    target_column='PAM50',
+    max_combinations=10,
+    timeout=60
+)
+print(f"Best: {results[0]['method']} ({results[0]['accuracy']:.2%})")
+\end{lstlisting}
+
+\textbf{For Text / Sparse Categorical Features:}
+\begin{itemize}
+\item \textbf{Recommended:} Use Lasso Strict or Lasso Moderate (73\% accuracy, handles sparsity efficiently, no distributional assumptions).
+\item \textbf{Alternative:} Consider no selection if features are well-curated (TF-IDF + min\_df filtering already applied).
+\item \textbf{Avoid:} Anova (45.50\%, catastrophic failure due to sparsity), Variance Threshold (removes all features), RFE (slow, marginal gains).
+\end{itemize}
+
+\textbf{For Unknown Domain / Maximum Robustness:}
+\begin{itemize}
+\item \textbf{Recommended:} Use Lasso Moderate (average cross-domain rank 3.0, perfect rank stability 0 difference, works on dense and sparse).
+\item \textbf{Alternative:} Variance $\rightarrow$ Anova $\rightarrow$ Lasso pipeline (if you have time for 30-40s execution and want best possible accuracy).
+\item \textbf{Quick Test:} Try Select Percentile 25 first ($<$1s execution) to establish baseline, then decide if further optimization is needed.
+\end{itemize}
+
+\textbf{Computational Resource Guidelines:}
+\begin{itemize}
+\item \textbf{Use Dask if:} $p > 10,000$ features AND using correlation-based methods AND dataset exceeds 50\% of available RAM.
+\item \textbf{Use Standard if:} $p < 10,000$ OR using fast filter methods (Anova, Chi-Square) OR memory is not constrained.
+\item \textbf{Workers:} Set \texttt{n\_workers = 0.6 $\times$ CPU\_cores} (e.g., 6 workers for 10 cores) to avoid over-subscription.
+\end{itemize}
+
+\subsection{Limitations and Threats to Validity}
+
+\textbf{Internal Validity:}
+\begin{itemize}
+\item \textbf{Fixed Hyperparameters.} Evaluation classifier (LogisticRegression C=1.0) used identical hyperparameters for all methods, not tuned per method. This may bias results toward methods whose optimal features happen to work well with default LogisticRegression. However, this ensures a fair comparison by isolating feature selection effects.
+
+\item \textbf{Single CV Run.} Each method was evaluated using a single 5-fold cross-validation run with a fixed random seed (42). The evaluation was not repeated with different seeds to estimate variability; therefore, the results may be sensitive to the specific fold splits used.
+
+\item \textbf{Classification Focus.} Most experiments focus on classification; regression tested on single SCANB target. Regression-specific conclusions are tentative.
+\end{itemize}
+
+\textbf{External Validity:}
+\begin{itemize}
+\item \textbf{Two Domains Only.} Findings may not generalize to images, time series, or other modalities. However, genomics and text represent extremes (dense vs. sparse, continuous vs. discrete), suggesting conclusions span a broad range.
+
+\item \textbf{Moderate Sample Sizes.} SCANB has 3,069 samples; 20 Newsgroups has 11,314. Findings may differ for datasets with 100,000+ samples or $<$500 samples.
+
+\item \textbf{Single-Machine Dask.} Distributed testing used 6 workers on single 10-core machine. Scalability to 100+ node clusters or network-bound environments is untested.
+\end{itemize}
+
+\textbf{Construct Validity:}
+\begin{itemize}
+\item \textbf{Accuracy as Primary Metric.} We prioritize accuracy, not precision/recall. For imbalanced data, this may be inappropriate. We mitigated this via stratified CV preserving class distributions.
+
+\item \textbf{Statistical vs. Practical Significance.} Small accuracy differences (0.3\%) may be statistically insignificant yet practically meaningful. We reported both statistical tests (Nemenyi) and effect sizes (Cohen's $d$) to assess practical importance.
+\end{itemize}
+
+\chapter{Conclusion}
+
+\subsection{Summary of Contributions}
+
+This paper presented a comprehensive feature selection framework implementing 21 algorithms across seven categories, validated through 88 experiments (420 cross-validation runs) on genomics and text datasets spanning dense and sparse domains.
+
+\textbf{Contribution 1: First Quantitative Cross-Domain Validation.} We demonstrated strong positive correlation (Spearman $\rho = 0.797$, $p < 0.001$) between method rankings on genomic and text data, establishing that effective feature selection algorithms generalize across domains. This is the first systematic quantification of cross-domain consistency for 20+ methods spanning fundamentally different data types.
+
+\textbf{Contribution 2: Evidence for Combination Synergy.} We showed that sequential pipelines combining pre-processing, filter, and wrapper methods achieve genuine synergy: best combination (Variance $\rightarrow$ Anova $\rightarrow$ Lasso) outperforms best individual method (+0.45\% accuracy) while reducing features 97\% (85 vs. 3,087), not achievable by any single method alone.
+
+\textbf{Contribution 3: Production-Ready Framework.} We delivered a complete, tested (150+ unit tests), documented framework with distributed processing support (Dask integration), comprehensive logging, YAML-based configuration, and validation on real-world datasets. The codebase is publicly available, enabling immediate deployment in research and industry.
+
+\textbf{Contribution 4: Large-Scale Benchmarking Baseline.} We provide reproducible results from 88 experiments, establishing a baseline for future feature selection research. All configurations, results, and analysis code are publicly available.
+
+\subsection{Research Questions Answered}
+
+\textbf{RQ1: Performance-Efficiency Balance.} Select Percentile 10 (91.37\%, 90\% reduction, 0.89s) or the combination pipeline Variance $\rightarrow$ Anova $\rightarrow$ Lasso (91.82\%, 97.7\% reduction, 38s) provide optimal balance depending on time budget.
+
+\textbf{RQ2: Cross-Domain Generalization.} Yes, with strong statistical evidence ($\rho = 0.797$, $p < 0.001$). Lasso demonstrates exceptional consistency (rank 4 $\rightarrow$ 1 across domains, average rank 2.5).
+
+\textbf{RQ3: Combination Effectiveness.} Three-stage pipelines outperform individual methods with genuine synergy (+0.45\% accuracy, 97\% reduction vs. 90\%), addressing complementary aspects (noise, univariate relevance, multivariate interactions).
+
+\textbf{RQ4: Reduction-Accuracy Relationship.} Accuracy plateaus at 10-25\% of original features; aggressive reduction $<$100 features causes accuracy loss. Optimal range: 10-25\% retention balances accuracy and reduction.
+
+\subsection{Impact and Applications}
+
+\textbf{Scientific Impact.} This work establishes cross-domain validation as a standard for feature selection research, identifies Lasso as a universally robust method, and quantifies combination synergy. The framework provides a foundation for reproducible feature selection research.
+
+\textbf{Technical Impact.} The production-ready implementation enables immediate deployment in:
+\begin{itemize}
+\item Biomedical research (identifying disease biomarkers from omics data)
+\item Natural language processing (selecting informative terms for text classification)
+\item Financial modeling (selecting relevant indicators for price prediction)
+\item Industrial monitoring (identifying critical sensor features for anomaly detection)
+\end{itemize}
+
+\textbf{Educational Impact.} The complete codebase demonstrates best practices (interface-based design, comprehensive testing, logging, configuration management), serving as a reference for machine learning systems engineering. Reproducible experiments enable teaching feature selection with hands-on validation.
+
+\subsection{Future Work}
+
+\textbf{Methodological Extensions:}
+\begin{itemize}
+\item \textbf{Deep Learning Feature Selection:} Integrate attention mechanisms, learned embeddings, and neural network-based selectors (autoencoders for dimensionality reduction).
+\item \textbf{Multi-Objective Optimization:} Optimize accuracy-speed-interpretability Pareto fronts simultaneously, not sequentially.
+\item \textbf{Streaming/Online Selection:} Adapt methods for incremental learning on streaming data where full dataset is never available.
+\end{itemize}
+
+\textbf{Domain Extensions:}
+\begin{itemize}
+\item \textbf{Image Data:} Test on high-resolution images (millions of pixel features, convolutional features from pre-trained networks).
+\item \textbf{Time Series:} Validate on temporal data with lag features, frequency-domain features, and temporal correlations.
+\item \textbf{Multi-Omics:} Extend to proteomics, metabolomics, epigenomics datasets with heterogeneous feature types.
+\end{itemize}
+
+\textbf{Computational Extensions:}
+\begin{itemize}
+\item \textbf{True Cluster Deployment:} Test Dask on 100+ node clusters with distributed storage (HDFS, S3) and network communication overhead.
+\item \textbf{GPU Acceleration:} Implement GPU-accelerated versions of matrix operations (correlation, covariance) using CuPy or Numba.
+\item \textbf{Federated Learning:} Enable feature selection on distributed data without centralizing (privacy-preserving medical data analysis).
+\end{itemize}
+
+\textbf{Theoretical Foundations:}
+\begin{itemize}
+\item \textbf{Generalization Bounds:} Prove theoretical bounds explaining observed $\rho = 0.797$ cross-domain correlation. Why do certain methods generalize?
+\item \textbf{Synergy Models:} Develop mathematical models quantifying interaction effects in sequential combinations. When does synergy emerge?
+\item \textbf{Sample Complexity:} Characterize how many samples are needed for reliable feature selection as a function of $p$, $n$, signal strength.
+\end{itemize}
+
+\subsection{Final Remarks}
+
+We started this project frustrated by a simple problem: genomics datasets that crashed our laptops. We ended up learning something unexpected feature selection methods that work on genes also work on text. The correlation ($\rho = 0.797$) was stronger than we anticipated.
+
+Lasso emerged as the clear winner for robustness. It ranked in the top 4 on both datasets, works on dense and sparse data, and makes no assumptions about data distributions. If you don't know what method to use, Lasso is a safe bet.
+
+The three-stage pipeline (pre-processing $\rightarrow$ filter $\rightarrow$ wrapper) was our other key finding. It beats individual methods while cutting features by 97\%. Each stage does something different: remove noise, pick statistically significant features, then refine with multivariate optimization. The synergy is real.
+
+We built this framework because we needed it ourselves. Now it's tested, documented, and ready for others to use. Whether you're analyzing patient data, customer reviews, or sensor readings, the methods and recommendations in this paper should help you build faster, leaner models.
+
+
+
+\appendix
+% Redefine chapter format for appendix
+\titleformat{\chapter}[display]
+  {\normalfont\huge\bfseries}{Appendix \thechapter}{20pt}{\Huge}
+\chapter{Supplementary Material}
+
+\subsection{Complete Method Configurations}
+
+This appendix provides detailed hyperparameter configurations for all 25 method configurations tested.
+
+\textbf{Pre-processing Methods:}
+\begin{itemize}
+\item \textbf{Variance Threshold}: threshold=0.0 (default)
+\item \textbf{Drop Missing}: max\_missing\_ratio=0.1 (remove if $>$10\% missing)
+\item \textbf{Drop Correlation}: threshold=0.95, method='pearson'
+\end{itemize}
+
+\textbf{Filter Methods - Percentile-based:}
+\begin{itemize}
+\item \textbf{Select Percentile 10}: percentile=10, score\_func=f\_classif (Anova F-test)
+\item \textbf{Select Percentile 25}: percentile=25, score\_func=f\_classif
+\end{itemize}
+
+\textbf{Filter Methods - k-best:}
+\begin{itemize}
+\item \textbf{Anova Small}: k=20, score\_func=f\_classif
+\item \textbf{Anova Medium}: k=50, score\_func=f\_classif
+\item \textbf{Anova Large}: k=100, score\_func=f\_classif
+\item \textbf{Chi-Square Medium}: k=50, score\_func=chi2 (requires non-negative features)
+\item \textbf{Info Gain Medium}: k=50, score\_func=mutual\_info\_classif
+\item \textbf{Mutual Info Medium}: k=50, score\_func=mutual\_info\_classif, random\_state=42
+\item \textbf{ReliefF Medium}: k=50, n\_neighbors=10, n\_features\_to\_select=50
+\end{itemize}
+
+\textbf{Wrapper Methods:}
+\begin{itemize}
+\item \textbf{RFE Medium}: n\_features\_to\_select=50, estimator=LogisticRegression(C=1.0), step=1
+\item \textbf{Random Forest Medium}: n\_estimators=100, max\_depth=None, min\_samples\_split=2, random\_state=42, n\_features=50 (by importance threshold)
+\end{itemize}
+
+\textbf{Embedded Methods:}
+\begin{itemize}
+\item \textbf{Lasso Strict}: alpha=0.1, max\_iter=1000, tol=1e-4
+\item \textbf{Lasso Moderate}: alpha=0.01, max\_iter=1000, tol=1e-4
+\item \textbf{Lasso Lenient}: alpha=0.001, max\_iter=1000, tol=1e-4
+\item \textbf{Select From Model}: estimator=RandomForestClassifier(n\_estimators=100), threshold='median'
+\end{itemize}
+
+\textbf{Dimensionality Reduction:}
+\begin{itemize}
+\item \textbf{PCA 95\% Variance}: n\_components=0.95 (retain 95\% variance), whiten=False
+\item \textbf{NMF 50}: n\_components=50, init='nndsvda', random\_state=42, max\_iter=200
+\end{itemize}
+
+\subsection{Complete SCANB Classification Results}
+
+\begin{table}[H]
+\centering
+\tiny
+\begin{tabular}{lrrr}
+\toprule
+\textbf{Method} & \textbf{Accuracy} & \textbf{Features} & \textbf{Time(s)} \\
+\midrule
+Select Percentile 10 & 91.37\% & 3,087 & 0.89 \\
+Select Percentile 25 & 91.14\% & 7,716 & 0.89 \\
+Lasso Moderate & 89.67\% & 15,180 & 27.03 \\
+Lasso Strict & 89.61\% & 8,822 & 24.49 \\
+PCA 95\% Var & 88.34\% & 2,309 & 769.91 \\
+Mutual Info Medium & 88.11\% & 50 & 212.26 \\
+Info Gain Medium & 88.11\% & 50 & 216.02 \\
+Variance Threshold & 88.82\% & 27,595 & 0.93 \\
+Drop Missing & 88.82\% & 30,865 & 5.43 \\
+Drop Correlation & 88.82\% & 30,865 & 900.17 \\
+PCA Medium & 87.91\% & 50 & 137.96 \\
+Anova Large & 87.62\% & 100 & 0.79 \\
+Anova Medium & 87.16\% & 50 & 0.79 \\
+Random Forest Medium & 86.64\% & 50 & 264.53 \\
+PCA Small & 86.12\% & 20 & 235.08 \\
+ReliefF Medium & 83.84\% & 50 & 665.98 \\
+Mutual Info Small & 83.19\% & 20 & 210.62 \\
+Info Gain Small & 83.19\% & 20 & 214.79 \\
+Random Forest Small & 78.95\% & 20 & 259.02 \\
+ReliefF Small & 78.49\% & 20 & 659.82 \\
+Anova Small & 77.32\% & 20 & 0.90 \\
+Chi-Square Medium & 75.24\% & 50 & 0.70 \\
+Chi-Square Small & 68.75\% & 20 & 0.84 \\
+RFE Medium & 88.82\% & 30,865 & 2,458.28 \\
+RFE Small & 88.82\% & 30,865 & 6,373.88 \\
+\bottomrule
+\end{tabular}
+\caption{Complete SCANB PAM50 classification results for all 25 method configurations, sorted by accuracy. Note: RFE methods did not reduce features due to convergence issues.}
+\end{table}
+
+\subsection{Complete SCANB Regression Results}
+
+\begin{table}[H]
+\centering
+\tiny
+\begin{tabular}{lrrr}
+\toprule
+\textbf{Method} & \textbf{R$^2$ Score} & \textbf{Features} & \textbf{Time(s)} \\
+\midrule
+Select Percentile 25 & 99.95\% & 7,716 & 0.47 \\
+Lasso Moderate & 99.95\% & 231 & 461.58 \\
+Select Percentile 10 & 99.93\% & 3,087 & 0.40 \\
+Anova Large & 99.45\% & 100 & 0.37 \\
+Lasso Strict & 99.23\% & 66 & 48.95 \\
+ReliefF Medium & 99.13\% & 50 & 666.34 \\
+Anova Medium & 99.04\% & 50 & 0.39 \\
+Mutual Info Medium & 99.01\% & 50 & 224.32 \\
+Info Gain Medium & 99.01\% & 50 & 224.45 \\
+Variance Threshold & 99.81\% & 27,595 & 1.11 \\
+Drop Missing & 99.81\% & 30,865 & 108.16 \\
+Drop Correlation & 99.81\% & 30,865 & 2,147.37 \\
+RFE Small & 99.81\% & 30,865 & 0.75 \\
+RFE Medium & 99.81\% & 30,865 & 0.91 \\
+Random Forest Small & 99.81\% & 30,865 & 900.78 \\
+Random Forest Medium & 99.81\% & 30,865 & 917.70 \\
+ReliefF Small & 98.57\% & 20 & 660.25 \\
+Mutual Info Small & 98.40\% & 20 & 230.08 \\
+Info Gain Small & 98.40\% & 20 & 224.42 \\
+Anova Small & 98.39\% & 20 & 0.38 \\
+PCA Medium & 97.88\% & 50 & 14.17 \\
+PCA Small & 96.54\% & 20 & 12.03 \\
+PCA 95\% Var & 94.00\% & 2,309 & 66.75 \\
+\bottomrule
+\end{tabular}
+\caption{Complete SCANB Lympho regression results for all 23 method configurations, sorted by R$^2$ score. Note: Several methods (RFE, Random Forest) did not reduce features due to regression task configuration.}
+\end{table}
+
+\subsection{20 Newsgroups Complete Results}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{lrrr}
+\toprule
+\textbf{Method} & \textbf{Accuracy} & \textbf{Features} & \textbf{Time(s)} \\
+\midrule
+Lasso Strict & 73.02\% & 5,784 & 2.13 \\
+Drop Missing & 72.98\% & 10,000 & 1.15 \\
+Lasso Moderate & 72.95\% & 6,785 & 2.29 \\
+Select Percentile 25 & 70.25\% & 2,500 & 1.11 \\
+PCA 95\% Var & 69.73\% & 5,880 & 280.05 \\
+Select Percentile 10 & 65.87\% & 1,000 & 1.05 \\
+PCA Medium & 62.87\% & 50 & 14.34 \\
+Anova Large & 45.50\% & 100 & 1.10 \\
+Random Forest Medium & 39.21\% & 50 & 32.06 \\
+Mutual Info Medium & 37.67\% & 50 & 284.27 \\
+Info Gain Medium & 37.67\% & 50 & 286.18 \\
+Chi-Square Medium & 37.34\% & 50 & 0.78 \\
+Anova Medium & 36.57\% & 50 & 1.05 \\
+Anova Small & 28.81\% & 20 & 1.02 \\
+Variance Threshold & ERROR & 0 & -- \\
+\bottomrule
+\end{tabular}
+\caption{Complete 20 Newsgroups text classification results for all tested methods, sorted by accuracy. Note: Variance Threshold failed due to all features having zero variance after TF-IDF normalization.}
+\end{table}
+
+\subsection{Combination Pipeline Results}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{lrrr}
+\toprule
+\textbf{Pipeline} & \textbf{Features} & \textbf{Reduction} & \textbf{Time(s)} \\
+\midrule
+Multi-Statistical & 50 & 99.84\% & 2.52 \\
+Statistical Only - Anova & 50 & 99.84\% & 2.58 \\
+High Reduction & 20 & 99.94\% & 3.06 \\
+Statistical + Model-Based & 50 & 99.84\% & 5.79 \\
+Conservative & 100 & 99.68\% & 13.35 \\
+Percentile + Model & 6,899 & 77.65\% & 23.70 \\
+Model-Based Only - RF & 50 & 99.84\% & 31.01 \\
+Multi-Model-Based & 50 & 99.84\% & 52.11 \\
+Model-Based Only - Lasso & 16,414 & 46.82\% & 69.04 \\
+New Statistical Methods & 27,595 & 10.59\% & 83.29 \\
+PCA-Based & 2,284 & 92.60\% & 137.21 \\
+Information Gain Pipeline & 50 & 99.84\% & 186.33 \\
+Four-Stage Pipeline & 20 & 99.94\% & 191.67 \\
+Statistical Only - Mutual Info & 50 & 99.84\% & 197.23 \\
+ReliefF Pipeline & 20 & 99.94\% & 582.48 \\
+Correlation + Anova & 100 & 99.68\% & 901.77 \\
+Comprehensive Pipeline & 50 & 99.84\% & 905.50 \\
+Full Pre-processing + Statistical & 50 & 99.84\% & 906.81 \\
+Correlation + RF & 50 & 99.84\% & 930.37 \\
+Pre-processing Only & 27,595 & 10.59\% & 988.72 \\
+\bottomrule
+\end{tabular}
+\caption{All 20 combination pipelines on SCANB classification, sorted by execution time. Reduction shows percentage of features removed. Fastest pipelines (Multi-Statistical, Anova) achieve 99.84\% feature reduction in under 3 seconds.}
+\end{table}
+
+\subsection{Computational Environment}
+
+\textbf{Hardware Configuration:}
+\begin{itemize}
+\item CPU: Apple M1 Pro (10 cores: 8 performance, 2 efficiency)
+\item RAM: 64 GB unified memory
+\item Storage: 1 TB NVMe SSD (read: 7.4 GB/s, write: 6.5 GB/s)
+\item OS: macOS 15.0 (Sequoia)
+\end{itemize}
+
+\textbf{Software Environment:}
+\begin{itemize}
+\item Python: 3.11.6
+\item NumPy: 1.24.3 (Apple Accelerate BLAS/LAPACK)
+\item pandas: 2.0.3
+\item scikit-learn: 1.3.0
+\item Dask: 2023.5.0 (with distributed 2023.5.0)
+\item matplotlib: 3.7.2
+\item seaborn: 0.12.2
+\end{itemize}
+
+\textbf{Reproducibility.} All experiments used fixed random seed (42) for sklearn's train\_test\_split, StratifiedKFold, and stochastic algorithms. Environment specifications captured in requirements.txt ensure bit-exact reproduction. Experiment logs include timestamps, package versions, and hardware fingerprints.
+
+\subsection{Code Availability}
+
+Complete source code, experiment configurations, and results are available at:
+
+\texttt{https://github.com/mordechaiben-yaacov/feature-selection-framework}
+
+The repository includes:
+\begin{itemize}
+\item \texttt{src/}: Framework implementation (21 selectors, pipelines, experiment runners)
+\item \texttt{tests/}: 150+ unit tests
+\item \texttt{configs/}: YAML experiment configurations
+\item \texttt{experiments/}: Analysis scripts and results
+\item \texttt{docs/}: Complete documentation
+\item \texttt{data/}: Data preparation scripts (actual data not included due to size/licensing)
+\end{itemize}
+
+Installation: \texttt{pip install -r requirements.txt}
+
+Quick start: \texttt{python cli/run\_pipeline.py --demo}
+
+
+\clearpage
+\phantomsection
+\addcontentsline{toc}{chapter}{Bibliography}
+\bibliographystyle{plain}
+\bibliography{references}
+
+\end{document}
+
+

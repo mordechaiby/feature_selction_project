@@ -219,6 +219,10 @@ saved_models/
 test_output.log
 *.log.*
 
+# Final project deliverables - track these
+!mlds_final_project/
+!mlds_final_project/**
+
 # Specific to this project
 # Large data files
 data/SCANB.csv
